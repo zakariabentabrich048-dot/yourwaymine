@@ -1,0 +1,100 @@
+name: YourWayMine CI
+on:
+  push:
+    branches: [main, portfolio/ci-and-documentation]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run frontend tests
+        run: npm test
+      - name: Compile production build
+        run: npm run build
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Check PHP version and lint
+        run: |
+          php -v
+          find backend -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run validation tests
+        run: php backend/tests/validation.php
+  database-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: yourwaymine
+          MYSQL_USER: ci_user
+          MYSQL_PASSWORD: ci-only-user-password
+        ports:
+          - 33306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Import isolated database
+        run: |
+          docker exec -i "${{ job.services.mysql.id }}" mysql -uroot -pci-only-password < backend/database/schema.sql
+          docker exec -i "${{ job.services.mysql.id }}" mysql -uroot -pci-only-password < backend/database/seed.sql
+      - name: Configure and run API
+        run: |
+          php -m | grep -i pdo_mysql
+          printf "<?php return ['host'=>'127.0.0.1','port'=>33306,'database'=>'yourwaymine','username'=>'ci_user','password'=>'ci-only-user-password'];\n" > backend/config/local.php
+          php -S localhost:8000 -t backend/public backend/public/index.php > /tmp/ywm-api.log 2>&1 &
+          for i in $(seq 1 20); do curl --fail --silent http://localhost:8000/api/health && break; sleep 1; done
+          python3 backend/tests/api_smoke.py
+      - name: Print API log on failure
+        if: failure()
+        run: cat /tmp/ywm-api.log || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build frontend and install screenshot runner
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Capture demo screenshots
+        working-directory: frontend
+        run: |
+          php -S localhost:8000 -t ../backend/public ../backend/public/index.php > /tmp/ywm-screenshot-api.log 2>&1 &
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory build > /tmp/ywm-static.log 2>&1 &
+          for i in $(seq 1 20); do curl --fail --silent http://localhost:3000/ > /dev/null && curl --fail --silent http://localhost:8000/api/health > /dev/null && break; sleep 1; done
+          node tests/screenshots.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yourwaymine-demo-screenshots
+          path: frontend/screenshots/*.png
+          if-no-files-found: error

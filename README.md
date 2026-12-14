@@ -4,6 +4,17 @@ YourWayMine is an academic full-stack web application developed as part of the s
 
 **Status:** Academic project in development. This repository is intended for local development and demonstration, not production hosting.
 
+[![YourWayMine CI](https://github.com/zakariabentabrich048-dot/yourwaymine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zakariabentabrich048-dot/yourwaymine/actions/workflows/ci.yml)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[React frontend] <-->|JSON API / PHP session| B[PHP controllers]
+    B --> C[Services and models]
+    C -->|PDO prepared queries| D[(MySQL 8)]
+```
+
 ## Features
 
 - Registration, login, logout and profile management.
@@ -72,11 +83,11 @@ Open a second terminal:
 
 ```powershell
 cd frontend
-npm install
+npm ci
 npm start
 ```
 
-If the repository contains a matching `package-lock.json`, `npm ci` can be used instead of `npm install`. Open http://localhost:3000. The API currently uses `http://localhost:8000/api`; use localhost for both services.
+Open http://localhost:3000. The API currently uses `http://localhost:8000/api`; use localhost for both services.
 
 ### Demo accounts (local only)
 
@@ -93,11 +104,17 @@ npm test
 npm run build
 ```
 
-Frontend tests cover domain helpers and mocked API calls. Backend tests cover validation. These do not replace browser tests or integration tests with a running MySQL database.
+Frontend tests cover domain helpers and mocked API calls. PHP validation tests and a React production build run in GitHub Actions. The workflow also includes an isolated MySQL API smoke test and captures browser screenshots using fictional records. See [Actions](https://github.com/zakariabentabrich048-dot/yourwaymine/actions) for actual results and screenshot artifacts.
+
+## Screenshots
+
+The CI workflow creates screenshots of the home, search, member dashboard and reservations screens using a temporary demonstration database. Download the screenshot artifact from a successful CI run under [Actions](https://github.com/zakariabentabrich048-dot/yourwaymine/actions).
 
 ## Security and deployment
 
 Never commit `backend/config/local.php`, environment secrets, real database exports or user information. Keep the demonstration database separate from real data. GitHub Pages cannot execute PHP or MySQL; a full deployment requires a PHP-capable server, a database and production-specific API, CORS and session configuration.
+
+See [deployment and security notes](docs/deployment-and-security.md) for the release checklist. There is no public full-stack deployment yet.
 
 ## Author
 
