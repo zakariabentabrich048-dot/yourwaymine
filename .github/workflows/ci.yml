@@ -44,3 +44,39 @@ jobs:
           find backend -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Run validation tests
         run: php backend/tests/validation.php
+  database-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: yourwaymine
+          MYSQL_USER: ci_user
+          MYSQL_PASSWORD: ci-only-user-password
+        ports:
+          - 33306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Import isolated database
+        run: |
+          docker exec -i "${{ job.services.mysql.id }}" mysql -uroot -pci-only-password < backend/database/schema.sql
+          docker exec -i "${{ job.services.mysql.id }}" mysql -uroot -pci-only-password < backend/database/seed.sql
+      - name: Configure and run API
+        run: |
+          php -m | grep -i pdo_mysql
+          printf "<?php return ['host'=>'127.0.0.1','port'=>33306,'database'=>'yourwaymine','username'=>'ci_user','password'=>'ci-only-user-password'];\n" > backend/config/local.php
+          php -S localhost:8000 -t backend/public backend/public/index.php > /tmp/ywm-api.log 2>&1 &
+          for i in $(seq 1 20); do curl --fail --silent http://localhost:8000/api/health && break; sleep 1; done
+          python3 backend/tests/api_smoke.py
+      - name: Print API log on failure
+        if: failure()
+        run: cat /tmp/ywm-api.log || true
