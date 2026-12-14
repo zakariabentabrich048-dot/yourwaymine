@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+vendor/
+.pnp
+.pnp.js
+
+# Private configuration
+/backend/config/local.php
+.env
+.env.*
+!.env.example
+
+# Build and test output
+build/
+dist/
+coverage/
+
+# Logs
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Backups and archives
+*.sql.bak
+*.dump
+*.rar
+*.zip

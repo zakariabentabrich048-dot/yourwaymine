@@ -1,0 +1,76 @@
+CREATE DATABASE IF NOT EXISTS yourwaymine
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+
+USE yourwaymine;
+
+CREATE TABLE IF NOT EXISTS etablissements (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(120) NOT NULL UNIQUE,
+    adresse VARCHAR(180) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS utilisateurs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    etablissement_id BIGINT UNSIGNED NULL,
+    nom VARCHAR(80) NOT NULL,
+    email VARCHAR(254) NOT NULL UNIQUE,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    telephone VARCHAR(25) NOT NULL DEFAULT '',
+    role ENUM('MEMBER', 'ADMIN') NOT NULL DEFAULT 'MEMBER',
+    statut ENUM('ACTIVE', 'SUSPENDED') NOT NULL DEFAULT 'ACTIVE',
+    FOREIGN KEY (etablissement_id) REFERENCES etablissements(id),
+    CHECK (role = 'ADMIN' OR etablissement_id IS NOT NULL)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS trajets (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    conducteur_id BIGINT UNSIGNED NOT NULL,
+    etablissement_id BIGINT UNSIGNED NOT NULL,
+    depart VARCHAR(100) NOT NULL,
+    destination VARCHAR(100) NOT NULL,
+    date_depart DATETIME NOT NULL,
+    nb_places TINYINT UNSIGNED NOT NULL,
+    notes VARCHAR(500) NOT NULL DEFAULT '',
+    statut ENUM('OPEN', 'CANCELLED', 'COMPLETED') NOT NULL DEFAULT 'OPEN',
+    FOREIGN KEY (conducteur_id) REFERENCES utilisateurs(id),
+    FOREIGN KEY (etablissement_id) REFERENCES etablissements(id),
+    INDEX idx_search (etablissement_id, statut, date_depart),
+    CHECK (nb_places BETWEEN 1 AND 8)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS reservations (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    trajet_id BIGINT UNSIGNED NOT NULL,
+    passager_id BIGINT UNSIGNED NOT NULL,
+    nb_places TINYINT UNSIGNED NOT NULL,
+    statut ENUM('CONFIRMED', 'CANCELLED', 'COMPLETED') NOT NULL DEFAULT 'CONFIRMED',
+    date_reservation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    active_passager BIGINT UNSIGNED GENERATED ALWAYS AS (
+        CASE WHEN statut = 'CONFIRMED' THEN passager_id ELSE NULL END
+    ) STORED,
+    UNIQUE KEY unique_active (trajet_id, active_passager),
+    FOREIGN KEY (trajet_id) REFERENCES trajets(id),
+    FOREIGN KEY (passager_id) REFERENCES utilisateurs(id),
+    CHECK (nb_places BETWEEN 1 AND 8)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS avis (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    reservation_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    note TINYINT UNSIGNED NOT NULL,
+    commentaire VARCHAR(500) NOT NULL DEFAULT '',
+    date_avis DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modere BOOLEAN NOT NULL DEFAULT FALSE,
+    FOREIGN KEY (reservation_id) REFERENCES reservations(id),
+    CHECK (note BETWEEN 1 AND 5)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS messages_contact (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(80) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    sujet VARCHAR(80) NOT NULL,
+    message TEXT NOT NULL,
+    date_envoi DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
