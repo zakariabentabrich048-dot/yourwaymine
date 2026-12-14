@@ -1,0 +1,46 @@
+name: YourWayMine CI
+on:
+  push:
+    branches: [main, portfolio/ci-and-documentation]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install and resolve missing router dependency
+        run: |
+          cp package-lock.json /tmp/original-lock.json
+          npm install --package-lock-only --ignore-scripts --save-exact react-router-dom@6.30.3
+          node -e 'const a=require("/tmp/original-lock.json").packages,b=require("./package-lock.json").packages; const delta={}; for(const k of new Set([...Object.keys(a),...Object.keys(b)])) if(JSON.stringify(a[k])!==JSON.stringify(b[k])) delta[k]=b[k]??null; console.log("LOCK_DELTA "+JSON.stringify(delta));'
+          npm ci --no-audit --no-fund
+      - name: Run frontend tests
+        run: node --test tests/*.test.js
+      - name: Compile production build
+        run: npm run build
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Check PHP version and lint
+        run: |
+          php -v
+          find backend -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run validation tests
+        run: php backend/tests/validation.php
