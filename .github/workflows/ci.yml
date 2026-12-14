@@ -21,14 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install and resolve missing router dependency
-        run: |
-          cp package-lock.json /tmp/original-lock.json
-          npm install --package-lock-only --ignore-scripts --save-exact react-router-dom@6.30.3
-          node -e 'const a=require("/tmp/original-lock.json").packages,b=require("./package-lock.json").packages; const delta={}; for(const k of new Set([...Object.keys(a),...Object.keys(b)])) if(JSON.stringify(a[k])!==JSON.stringify(b[k])) delta[k]=b[k]??null; console.log("LOCK_DELTA "+JSON.stringify(delta));'
-          npm ci --no-audit --no-fund
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
       - name: Run frontend tests
-        run: node --test tests/*.test.js
+        run: npm test
       - name: Compile production build
         run: npm run build
   backend:
@@ -80,3 +76,25 @@ jobs:
       - name: Print API log on failure
         if: failure()
         run: cat /tmp/ywm-api.log || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build frontend and install screenshot runner
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Capture demo screenshots
+        working-directory: frontend
+        run: |
+          php -S localhost:8000 -t ../backend/public ../backend/public/index.php > /tmp/ywm-screenshot-api.log 2>&1 &
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory build > /tmp/ywm-static.log 2>&1 &
+          for i in $(seq 1 20); do curl --fail --silent http://localhost:3000/ > /dev/null && curl --fail --silent http://localhost:8000/api/health > /dev/null && break; sleep 1; done
+          node tests/screenshots.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yourwaymine-demo-screenshots
+          path: frontend/screenshots/*.png
+          if-no-files-found: error
